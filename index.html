@@ -28,12 +28,14 @@ section h2{margin:0 14px 10px;font-size:19px}
 .row img{width:48px;height:48px;border-radius:5px;object-fit:cover;background:#333}
 .row .t{flex:1;min-width:0}.row .t b,.row .t span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .row .t span{color:#aaa;font-size:12px}
+.ib.dlb{background:#1ed760;color:#000!important;border-radius:16px;font-size:14px!important;font-weight:700;text-decoration:none;padding:7px 10px!important;white-space:nowrap}
 .ib{border:0;background:none;color:#fff;font-size:22px;padding:6px 8px}
 #bar{position:fixed;left:0;right:0;bottom:0;background:#181818;border-top:1px solid #333;padding:8px 12px calc(10px + env(safe-area-inset-bottom));display:none;z-index:9}
 #bar .top{display:flex;align-items:center;gap:10px}
 #bar img{width:44px;height:44px;border-radius:5px;object-fit:cover}
 #bar .t{flex:1;min-width:0}#bar .t b,#bar .t span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#bar .t span{color:#aaa;font-size:12px}
 #seek{width:100%;accent-color:#1ed760;margin:6px 0 0}
+.cdl{display:inline-block;margin-top:5px;background:#1ed760;color:#000!important;font-weight:700;font-size:12px;padding:4px 10px;border-radius:12px;text-decoration:none}
 .msg{margin:30px 14px;color:#aaa}
 a{color:#1ed760}
 .set{margin:14px;background:#1c1c1c;padding:14px;border-radius:10px}
@@ -44,7 +46,7 @@ a{color:#1ed760}
 <nav id="nav"><button data-v="home" class="on">Home</button><button data-v="fav">♥ Liked</button><button data-v="set">Settings</button></nav></header>
 <main id="main"></main>
 <div id="bar"><div class="top"><img id="bi" alt=""><div class="t"><b id="bt"></b><span id="ba"></span></div>
-<button class="ib" id="prev">⏮</button><button class="ib" id="pp">▶</button><button class="ib" id="next">⏭</button></div>
+<a class="ib dlb" id="dl" href="#" target="_blank" rel="noopener" download>⬇ MP3</a><button class="ib" id="prev">⏮</button><button class="ib" id="pp">▶</button><button class="ib" id="next">⏭</button></div>
 <input id="seek" type="range" min="0" max="1000" value="0"></div>
 <audio id="au" preload="none"></audio>
 <script>
@@ -68,20 +70,22 @@ async function ov(q,page=1){
   const r=await fetch(u);const d=await r.json();
   return (d.results||[]).map(t=>({id:'o'+t.id,title:t.title,artist:t.creator,album:t.audio_set&&t.audio_set.title,img:t.thumbnail,src:t.url,dl:t.url,page:t.foreign_landing_url,lic:t.license_url}));
 }
+const ARABIC=[['arabic','🎵 Arabic (عربي)','arabic','arabic'],['oud','Oud & Oriental (عود وشرقي)','oud','oriental'],['drum','Darbuka & Arabic rhythms','darbuka',''],['me','Middle East vibes','middle east','middleeastern'],['egypt','Egyptian','egyptian','']];
+const arab=(q,tags)=>hasKey()?(tags?jam({tags,order:'popularity_month'}).then(a=>a.length?a:jam({search:q,lang:'ar',order:'popularity_month'})):jam({search:q,order:'popularity_month'})):ov(q);
 const hasKey=()=>!!key();
 const newest=()=>hasKey()?jam({order:'releasedate_desc',boost:'popularity_month'}):ov('new');
 const popular=()=>hasKey()?jam({order:'popularity_week'}):ov('popular');
 const byGenre=g=>hasKey()?jam({tags:g,order:'popularity_month'}):ov(g);
 const search=q=>hasKey()?jam({search:q,order:'relevance'}):ov(q);
 // ---- UI
-function card(t,list,i){return `<div class="card" data-l="${list}" data-i="${i}">${t.img?`<img loading="lazy" src="${esc(t.img)}" alt="">`:'<div class="ph"></div>'}<b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div>`}
+function card(t,list,i){return `<div class="card" data-l="${list}" data-i="${i}">${t.img?`<img loading="lazy" src="${esc(t.img)}" alt="">`:'<div class="ph"></div>'}<b>${esc(t.title)}</b><span>${esc(t.artist)}</span>${(t.dl||t.src)?`<a data-act="dl" class="cdl" href="${esc(t.dl||t.src)}" target="_blank" rel="noopener" download>⬇ MP3</a>`:''}</div>`}
 const lists={};
 function shelf(name,title,tracks){lists[name]=tracks;return tracks.length?`<section><h2>${esc(title)}</h2><div class="shelf">${tracks.map((t,i)=>card(t,name,i)).join('')}</div></section>`:''}
-function rows(name,tracks){lists[name]=tracks;return `<div class="list">${tracks.map((t,i)=>`<div class="row" data-l="${name}" data-i="${i}">${t.img?`<img loading="lazy" src="${esc(t.img)}" alt="">`:'<img alt="">'}<div class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><button class="ib" data-act="fav">${favs.some(f=>f.id===t.id)?'♥':'♡'}</button>${t.dl?`<a class="ib" data-act="dl" href="${esc(t.dl)}" target="_blank" rel="noopener" download>⬇</a>`:''}</div>`).join('')}</div>`}
+function rows(name,tracks){lists[name]=tracks;return `<div class="list">${tracks.map((t,i)=>`<div class="row" data-l="${name}" data-i="${i}">${t.img?`<img loading="lazy" src="${esc(t.img)}" alt="">`:'<img alt="">'}<div class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><button class="ib" data-act="fav">${favs.some(f=>f.id===t.id)?'♥':'♡'}</button>${(t.dl||t.src)?`<a class="ib dlb" data-act="dl" href="${esc(t.dl||t.src)}" target="_blank" rel="noopener" download>⬇ MP3</a>`:''}</div>`).join('')}</div>`}
 async function home(){
   main.innerHTML='<p class="msg">Loading…</p>';
   const note=hasKey()?'':`<p class="msg">Using the basic catalog (Jamendo via Openverse). For the newest releases added automatically, add your free Jamendo key in <a href="#" data-v="set">Settings</a>.</p>`;
-  const defs=[['new','Newest releases',newest],['pop','Popular this week',popular],...GENRES.map(([g,n])=>['g_'+g,n,()=>byGenre(g)])];
+  const defs=[['new','Newest releases',newest],['pop','Popular this week',popular],...ARABIC.map(([k,n,q,tags])=>['ar_'+k,n,()=>arab(q,tags)]),...GENRES.map(([g,n])=>['g_'+g,n,()=>byGenre(g)])];
   main.innerHTML=note;
   for(const [k,t,f] of defs){
     const sec=document.createElement('div');main.appendChild(sec);
@@ -104,7 +108,7 @@ document.addEventListener('click',e=>{
 function play(i){
   idx=(i+queue.length)%queue.length;const t=queue[idx];
   au.src=t.src;au.play().catch(()=>{});
-  $('#bar').style.display='block';$('#bt').textContent=t.title;$('#ba').textContent=t.artist;$('#bi').src=t.img||'';
+  $('#bar').style.display='block';$('#bt').textContent=t.title;$('#ba').textContent=t.artist;$('#bi').src=t.img||'';const d=$('#dl');const u=t.dl||t.src;d.href=u;d.style.display=u?'':'none';d.setAttribute('download',(t.artist+' - '+t.title+'.mp3').replace(/[\/:*?"<>|]/g,''));
   if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist||'',album:t.album||'',artwork:t.img?[{src:t.img,sizes:'300x300'}]:[]});
    navigator.mediaSession.setActionHandler('nexttrack',()=>play(idx+1));navigator.mediaSession.setActionHandler('previoustrack',()=>play(idx-1));}
 }
