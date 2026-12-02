@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" dir="ltr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>My Music</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="My Music">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#121212;color:#fff;font:15px -apple-system,system-ui,sans-serif;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(#121212 80%,#12121200);padding:calc(12px + env(safe-area-inset-top)) 14px 10px}
+h1{margin:0 0 8px;font-size:24px}
+#q{width:100%;padding:11px 14px;border-radius:24px;border:0;background:#2a2a2a;color:#fff;font-size:16px}
+nav{display:flex;gap:8px;margin-top:10px;overflow-x:auto}
+nav button,.chip{flex:none;border:0;background:#2a2a2a;color:#fff;padding:7px 14px;border-radius:18px;font-size:14px}
+nav button.on{background:#1ed760;color:#000}
+section{margin:18px 0}
+section h2{margin:0 14px 10px;font-size:19px}
+.shelf{display:flex;gap:12px;overflow-x:auto;padding:0 14px;scroll-snap-type:x proximity}
+.card{flex:none;width:140px;scroll-snap-align:start}
+.card img,.ph{width:140px;height:140px;border-radius:8px;object-fit:cover;background:#333;display:block}
+.card b{display:block;margin-top:6px;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.card span{display:block;color:#aaa;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.list .row{display:flex;align-items:center;gap:10px;padding:8px 14px}
+.row img{width:48px;height:48px;border-radius:5px;object-fit:cover;background:#333}
+.row .t{flex:1;min-width:0}.row .t b,.row .t span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.row .t span{color:#aaa;font-size:12px}
+.ib{border:0;background:none;color:#fff;font-size:22px;padding:6px 8px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#181818;border-top:1px solid #333;padding:8px 12px calc(10px + env(safe-area-inset-bottom));display:none;z-index:9}
+#bar .top{display:flex;align-items:center;gap:10px}
+#bar img{width:44px;height:44px;border-radius:5px;object-fit:cover}
+#bar .t{flex:1;min-width:0}#bar .t b,#bar .t span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#bar .t span{color:#aaa;font-size:12px}
+#seek{width:100%;accent-color:#1ed760;margin:6px 0 0}
+.msg{margin:30px 14px;color:#aaa}
+a{color:#1ed760}
+.set{margin:14px;background:#1c1c1c;padding:14px;border-radius:10px}
+.set input{width:100%;padding:10px;border-radius:8px;border:0;background:#2a2a2a;color:#fff;font-size:15px}
+.set button{margin-top:8px;border:0;background:#1ed760;color:#000;padding:9px 16px;border-radius:18px;font-weight:600}
+</style></head><body>
+<header><h1>My Music</h1><input id="q" type="search" placeholder="Search songs, artists…" enterkeyhint="search">
+<nav id="nav"><button data-v="home" class="on">Home</button><button data-v="fav">♥ Liked</button><button data-v="set">Settings</button></nav></header>
+<main id="main"></main>
+<div id="bar"><div class="top"><img id="bi" alt=""><div class="t"><b id="bt"></b><span id="ba"></span></div>
+<button class="ib" id="prev">⏮</button><button class="ib" id="pp">▶</button><button class="ib" id="next">⏭</button></div>
+<input id="seek" type="range" min="0" max="1000" value="0"></div>
+<audio id="au" preload="none"></audio>
+<script>
+const $=s=>document.querySelector(s),main=$('#main'),au=$('#au');
+const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+const GENRES=[['pop','Pop'],['rock','Rock'],['electronic','Electronic'],['hiphop','Hip-Hop'],['rnb','R&B'],['jazz','Jazz'],['classical','Classical'],['ambient','Ambient'],['lounge','Chill / Lounge'],['metal','Metal'],['reggae','Reggae'],['world','World'],['folk','Folk'],['blues','Blues'],['country','Country'],['soundtrack','Soundtrack'],['punk','Punk']];
+let queue=[],idx=-1,favs=store.get('favs',[]);
+const key=()=>store.get('jkey','');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// ---- data sources
+async function jam(params){
+  const u=new URL('https://api.jamendo.com/v3.0/tracks/');
+  Object.entries({client_id:key(),format:'json',limit:20,audioformat:'mp32',imagesize:300,include:'musicinfo',...params}).forEach(([k,v])=>u.searchParams.set(k,v));
+  const r=await fetch(u);const d=await r.json();
+  if(d.headers&&d.headers.status!=='success')throw new Error(d.headers.error_message);
+  return d.results.map(t=>({id:'j'+t.id,title:t.name,artist:t.artist_name,album:t.album_name,img:t.image,src:t.audio,dl:t.audiodownload_allowed?t.audiodownload:null,page:t.shareurl,lic:t.license_ccurl}));
+}
+async function ov(q,page=1){
+  const u=new URL('https://api.openverse.org/v1/audio/');
+  Object.entries({source:'jamendo',category:'music',page_size:20,page,q}).forEach(([k,v])=>u.searchParams.set(k,v));
+  const r=await fetch(u);const d=await r.json();
+  return (d.results||[]).map(t=>({id:'o'+t.id,title:t.title,artist:t.creator,album:t.audio_set&&t.audio_set.title,img:t.thumbnail,src:t.url,dl:t.url,page:t.foreign_landing_url,lic:t.license_url}));
+}
+const hasKey=()=>!!key();
+const newest=()=>hasKey()?jam({order:'releasedate_desc',boost:'popularity_month'}):ov('new');
+const popular=()=>hasKey()?jam({order:'popularity_week'}):ov('popular');
+const byGenre=g=>hasKey()?jam({tags:g,order:'popularity_month'}):ov(g);
+const search=q=>hasKey()?jam({search:q,order:'relevance'}):ov(q);
+// ---- UI
+function card(t,list,i){return `<div class="card" data-l="${list}" data-i="${i}">${t.img?`<img loading="lazy" src="${esc(t.img)}" alt="">`:'<div class="ph"></div>'}<b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div>`}
+const lists={};
+function shelf(name,title,tracks){lists[name]=tracks;return tracks.length?`<section><h2>${esc(title)}</h2><div class="shelf">${tracks.map((t,i)=>card(t,name,i)).join('')}</div></section>`:''}
+function rows(name,tracks){lists[name]=tracks;return `<div class="list">${tracks.map((t,i)=>`<div class="row" data-l="${name}" data-i="${i}">${t.img?`<img loading="lazy" src="${esc(t.img)}" alt="">`:'<img alt="">'}<div class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><button class="ib" data-act="fav">${favs.some(f=>f.id===t.id)?'♥':'♡'}</button>${t.dl?`<a class="ib" data-act="dl" href="${esc(t.dl)}" target="_blank" rel="noopener" download>⬇</a>`:''}</div>`).join('')}</div>`}
+async function home(){
+  main.innerHTML='<p class="msg">Loading…</p>';
+  const note=hasKey()?'':`<p class="msg">Using the basic catalog (Jamendo via Openverse). For the newest releases added automatically, add your free Jamendo key in <a href="#" data-v="set">Settings</a>.</p>`;
+  const defs=[['new','Newest releases',newest],['pop','Popular this week',popular],...GENRES.map(([g,n])=>['g_'+g,n,()=>byGenre(g)])];
+  main.innerHTML=note;
+  for(const [k,t,f] of defs){
+    const sec=document.createElement('div');main.appendChild(sec);
+    f().then(r=>sec.innerHTML=shelf(k,t,r)).catch(e=>{if(k==='new')sec.innerHTML=`<p class="msg">Could not load: ${esc(e.message)}</p>`});
+  }
+}
+function favView(){main.innerHTML=favs.length?`<section><h2>Liked songs</h2>${rows('fav',favs)}</section>`:'<p class="msg">Tap ♡ on any song to save it here.</p>'}
+function setView(){main.innerHTML=`<div class="set"><b>Jamendo API key (free)</b><p style="color:#aaa">Gives you the newest releases automatically and real genre sections. Get one free at <a href="https://devportal.jamendo.com" target="_blank">devportal.jamendo.com</a> (create an app, copy the Client ID).</p><input id="k" placeholder="Client ID" value="${esc(key())}" autocapitalize="off" autocorrect="off"><button id="ks">Save</button></div><div class="set" style="color:#aaa">All music is Creative Commons licensed from Jamendo. Check each song's license before reuse. No ads, no tracking.</div>`;
+  $('#ks').onclick=()=>{store.set('jkey',$('#k').value.trim());view('home')}}
+function view(v){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('#q').value='';scrollTo(0,0);v==='home'?home():v==='fav'?favView():setView()}
+document.addEventListener('click',e=>{
+  const a=e.target.closest('[data-v]');if(a){e.preventDefault();view(a.dataset.v);return}
+  const act=e.target.closest('[data-act]');
+  if(act&&act.dataset.act==='dl')return;
+  const el=e.target.closest('[data-l]');if(!el)return;
+  const t=lists[el.dataset.l][+el.dataset.i];
+  if(act&&act.dataset.act==='fav'){const i=favs.findIndex(f=>f.id===t.id);i<0?favs.push(t):favs.splice(i,1);store.set('favs',favs);act.textContent=i<0?'♥':'♡';return}
+  queue=lists[el.dataset.l];play(+el.dataset.i);
+});
+function play(i){
+  idx=(i+queue.length)%queue.length;const t=queue[idx];
+  au.src=t.src;au.play().catch(()=>{});
+  $('#bar').style.display='block';$('#bt').textContent=t.title;$('#ba').textContent=t.artist;$('#bi').src=t.img||'';
+  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist||'',album:t.album||'',artwork:t.img?[{src:t.img,sizes:'300x300'}]:[]});
+   navigator.mediaSession.setActionHandler('nexttrack',()=>play(idx+1));navigator.mediaSession.setActionHandler('previoustrack',()=>play(idx-1));}
+}
+$('#pp').onclick=()=>au.paused?au.play():au.pause();
+$('#next').onclick=()=>play(idx+1);$('#prev').onclick=()=>play(idx-1);
+au.onplay=()=>$('#pp').textContent='⏸';au.onpause=()=>$('#pp').textContent='▶';au.onended=()=>play(idx+1);
+au.ontimeupdate=()=>{if(au.duration)$('#seek').value=au.currentTime/au.duration*1000};
+$('#seek').oninput=e=>{if(au.duration)au.currentTime=e.target.value/1000*au.duration};
+let to;$('#q').oninput=e=>{clearTimeout(to);const v=e.target.value.trim();if(!v){home();return}
+ to=setTimeout(async()=>{main.innerHTML='<p class="msg">Searching…</p>';try{const r=await search(v);main.innerHTML=r.length?`<section><h2>Results</h2>${rows('s',r)}</section>`:'<p class="msg">No results.</p>'}catch(x){main.innerHTML=`<p class="msg">${esc(x.message)}</p>`}},400)};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+home();
+</script></body></html>
